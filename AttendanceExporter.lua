@@ -4,6 +4,16 @@
 local addonName = "AttendanceExporter"
 local frame = CreateFrame("Frame")
 local selectedAttendanceOption = "onTime"
+local clipboardFrame = nil
+
+StaticPopupDialogs["ATTENDANCEEXPORTER_UNKNOWN"] = {
+    text = 'Attendance Exporter: "Unknown" detected in attendance. Check your raid members and take attendance again.',
+    button1 = OKAY,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
 
 local commandDefaults = {
     enabled = false,
@@ -134,12 +144,24 @@ local function GetRaidAttendance()
     if #attendance == 0 then
         return nil, "Failed to retrieve any raid member names."
     end
+
+    -- Stop the export if an Unknown placeholder is present.
+    for _, member in ipairs(attendance) do
+        if member.name:lower() == "unknown" or member.server:lower() == "unknown" then
+            local message = 'Attendance Exporter: "Unknown" detected in attendance. Check your raid members and take attendance again.'
+            if clipboardFrame then
+                clipboardFrame:Hide()
+            end
+            UIErrorsFrame:AddMessage(message, 1, 0.2, 0.2)
+            StaticPopup_Show("ATTENDANCEEXPORTER_UNKNOWN")
+            return nil, message
+        end
+    end
     
     return attendance, nil
 end
 
 -- Function to copy text to clipboard using EditBox workaround
-local clipboardFrame = nil
 local function CopyToClipboard(csvText)
     local text = BuildPasteText(csvText, selectedAttendanceOption)
     local addCommandsEnabled = GetCommandSetting("enabled") == true
@@ -444,7 +466,7 @@ end
 -- Function to gather attendance and copy to clipboard
 local function GatherAndCopyAttendance()
     -- Get attendance data with error handling
-    local success, result = pcall(function()
+    local success, result, errorMsg = pcall(function()
         return GetRaidAttendance()
     end)
     
@@ -453,7 +475,7 @@ local function GatherAndCopyAttendance()
         return false
     end
     
-    local attendance, errorMsg = result, nil
+    local attendance = result
     if type(result) == "string" then
         -- If result is a string, it's an error message
         errorMsg = result
